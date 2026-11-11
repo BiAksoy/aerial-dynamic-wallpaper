@@ -1,0 +1,36 @@
+#!/bin/zsh
+# Formats the Swift scripts in bin/ with swift-format and the settings in
+# .swift-format. With --check it only reports what it would change, and
+# exits non-zero if anything would, which is how CI runs it.
+#
+# The scripts start with a shebang, and swift-format 6.4 joins that line
+# with the comment below it, so each script is formatted without its first
+# line, which is then put back.
+#
+# Usage: tests/format [--check]
+
+set -euo pipefail
+
+ROOT="${0:A:h:h}"
+CONFIG="$ROOT/.swift-format"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+check=false
+[[ "${1:-}" == "--check" ]] && check=true
+
+result=0
+for script in "$ROOT"/bin/aerial-*(.); do
+    head -1 "$script" | grep -q swift || continue
+    name="${script:t}"
+    tail -n +2 "$script" > "$TMP/$name.swift"
+    if $check; then
+        swift format lint --strict --configuration "$CONFIG" "$TMP/$name.swift" 2>&1 \
+            | sed "s|$TMP/$name.swift|bin/$name|" || result=1
+    else
+        swift format format --in-place --configuration "$CONFIG" "$TMP/$name.swift"
+        { head -1 "$script"; cat "$TMP/$name.swift"; } > "$TMP/$name.out"
+        cat "$TMP/$name.out" > "$script"
+    fi
+done
+exit $result

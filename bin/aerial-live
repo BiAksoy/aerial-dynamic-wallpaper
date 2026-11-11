@@ -13,7 +13,8 @@
 import Foundation
 
 func fail(_ message: String, code: Int32 = 1) -> Never {
-    FileHandle.standardError.write(Data("\(message)\n".utf8)); exit(code)
+    FileHandle.standardError.write(Data("\(message)\n".utf8))
+    exit(code)
 }
 let help = """
     Keep a pack as a live aerial wallpaper that macOS switches with the sun
@@ -42,7 +43,10 @@ func usage() -> Never {
 }
 
 var args = Array(CommandLine.arguments.dropFirst())
-if args.contains(where: { $0 == "-h" || $0 == "--help" }) { print(help); exit(0) }
+if args.contains(where: { $0 == "-h" || $0 == "--help" }) {
+    print(help)
+    exit(0)
+}
 guard !args.isEmpty else { usage() }
 let command = args.removeFirst()
 var requestedPack: String? = nil
@@ -69,7 +73,8 @@ let forceLocalKey = "AerialManifestForceLocal"
 
 func readState() -> [String: Any] {
     guard let data = FileManager.default.contents(atPath: statePath),
-          let state = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [:] }
+        let state = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    else { return [:] }
     return state
 }
 
@@ -98,7 +103,8 @@ func overridePath() -> String? {
 func refuseForeignSetup() {
     let ours = FileManager.default.fileExists(atPath: statePath)
     if let path = overridePath(), path != customManifest || !ours {
-        fail("""
+        fail(
+            """
             an aerial manifest override that aerial-live did not write is active:
               \(path)
             Leaving it alone. Remove it yourself first if you want aerial-live to manage this:
@@ -114,16 +120,20 @@ func refuseForeignSetup() {
 switch command {
 case "disable":
     refuseForeignSetup()
-    guard fm.fileExists(atPath: statePath) else { print("live mode is not on"); exit(0) }
+    guard fm.fileExists(atPath: statePath) else {
+        print("live mode is not on")
+        exit(0)
+    }
     removeLinks(readState()["links"] as? [String] ?? [])
     CFPreferencesSetAppValue(overrideKey as CFString, nil, domain as CFString)
     CFPreferencesSetAppValue(forceLocalKey as CFString, nil, domain as CFString)
     CFPreferencesAppSynchronize(domain as CFString)
     try? fm.removeItem(atPath: customManifest)
     try? fm.removeItem(atPath: statePath)
-    rmdir(customDir)   // leaves the directory alone if anything else is in it
+    rmdir(customDir)  // leaves the directory alone if anything else is in it
     restartWallpaper()
-    print("""
+    print(
+        """
         Live mode is off and the pack's clips are separate entries again. If
         the grouped pack was your wallpaper, macOS now shows its first clip
         until you choose something else in System Settings → Wallpaper.
@@ -131,7 +141,10 @@ case "disable":
     exit(0)
 
 case "status":
-    guard let path = overridePath() else { print("live mode: off"); exit(0) }
+    guard let path = overridePath() else {
+        print("live mode: off")
+        exit(0)
+    }
     let state = readState()
     print("live mode: on (\(state["pack"] as? String ?? "manifest not written by aerial-live"))")
     print("manifest:  \(path)")
@@ -151,8 +164,9 @@ case "status":
     let open = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
     lsof.waitUntilExit()
     let videos = state["videos"] as? [String: String] ?? [:]
-    let playing = Set(open.split(separator: "\n").filter { $0.hasSuffix(".mov") }
-        .map { URL(fileURLWithPath: String($0.dropFirst())).deletingPathExtension().lastPathComponent })
+    let playing = Set(
+        open.split(separator: "\n").filter { $0.hasSuffix(".mov") }
+            .map { URL(fileURLWithPath: String($0.dropFirst())).deletingPathExtension().lastPathComponent })
     let names = playing.map { videos[$0] ?? "a clip outside the pack" }.sorted()
     print("playing:   \(names.isEmpty ? "no aerial (another wallpaper is set)" : names.joined(separator: ", "))")
     exit(0)
@@ -171,7 +185,10 @@ guard ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27 else {
 }
 
 // --- Pack definition: frames, shot IDs and the sun-altitude schedule.
-struct Schedule { let frames: [String]; let thresholds: [Double] }
+struct Schedule {
+    let frames: [String]
+    let thresholds: [Double]
+}
 func parseSchedule(_ raw: Any?, _ key: String) -> Schedule {
     guard let items = raw as? [Any], items.count % 2 == 1 else {
         fail("\(key) must alternate frame names and altitudes, starting and ending with a frame")
@@ -179,9 +196,13 @@ func parseSchedule(_ raw: Any?, _ key: String) -> Schedule {
     var frames: [String] = []
     var thresholds: [Double] = []
     for (i, item) in items.enumerated() {
-        if i % 2 == 0, let frame = item as? String { frames.append(frame) }
-        else if i % 2 == 1, !(item is String), let altitude = (item as? NSNumber)?.doubleValue { thresholds.append(altitude) }
-        else { fail("\(key) must alternate frame names and altitudes, starting and ending with a frame") }
+        if i % 2 == 0, let frame = item as? String {
+            frames.append(frame)
+        } else if i % 2 == 1, !(item is String), let altitude = (item as? NSNumber)?.doubleValue {
+            thresholds.append(altitude)
+        } else {
+            fail("\(key) must alternate frame names and altitudes, starting and ending with a frame")
+        }
     }
     return Schedule(frames: frames, thresholds: thresholds)
 }
@@ -191,13 +212,15 @@ refuseForeignSetup()
 let scenesURL = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
     .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("scenes.json")
 guard let scenesData = try? Data(contentsOf: scenesURL),
-      let scenes = try? JSONSerialization.jsonObject(with: scenesData) as? [[String: Any]] else {
+    let scenes = try? JSONSerialization.jsonObject(with: scenesData) as? [[String: Any]]
+else {
     fail("cannot read pack definitions at \(scenesURL.path)")
 }
 guard let manifestData = fm.contents(atPath: systemManifest),
-      var manifest = try? JSONSerialization.jsonObject(with: manifestData) as? [String: Any],
-      var assets = manifest["assets"] as? [[String: Any]],
-      var categories = manifest["categories"] as? [[String: Any]] else {
+    var manifest = try? JSONSerialization.jsonObject(with: manifestData) as? [String: Any],
+    var assets = manifest["assets"] as? [[String: Any]],
+    var categories = manifest["categories"] as? [[String: Any]]
+else {
     fail("cannot read the aerial manifest at \(systemManifest)")
 }
 func assetIndex(_ shotID: String) -> Int? { assets.firstIndex { $0["shotID"] as? String == shotID } }
@@ -206,7 +229,9 @@ func clips(_ entry: [String: Any]) -> [String: String] { entry["clips"] as? [Str
 let entry: [String: Any]
 if let requestedPack {
     guard let match = scenes.first(where: { $0["name"] as? String == requestedPack }) else {
-        fail("unknown pack \"\(requestedPack)\". Packs in scenes.json: \(scenes.compactMap { $0["name"] as? String }.joined(separator: ", "))")
+        fail(
+            "unknown pack \"\(requestedPack)\". Packs in scenes.json: \(scenes.compactMap { $0["name"] as? String }.joined(separator: ", "))"
+        )
     }
     entry = match
 } else {
@@ -227,7 +252,9 @@ for (schedule, key, ascending) in [(rising, "rising", true), (setting, "setting"
     }
 }
 if rising.frames.last != setting.frames.first || setting.frames.last != rising.frames.first {
-    fail("\(pack): rising must end with the frame setting starts with, and setting must end with the frame rising starts with")
+    fail(
+        "\(pack): rising must end with the frame setting starts with, and setting must end with the frame rising starts with"
+    )
 }
 let unused = clips(entry).keys.filter { !(rising.frames + setting.frames).contains($0) }.sorted()
 if !unused.isEmpty {
@@ -247,7 +274,8 @@ for (frame, shotID) in clips(entry) {
     if !fm.fileExists(atPath: "\(aerials)/videos/\(id).mov") { notDownloaded.append("\(pack) \(frame.capitalized)") }
 }
 if !notDownloaded.isEmpty {
-    fail("""
+    fail(
+        """
         live mode plays the videos, and these are not downloaded: \(notDownloaded.sorted().joined(separator: ", "))
         Download them in System Settings → Wallpaper (cloud-arrow icon), then run this again.
         """)
@@ -260,20 +288,28 @@ guard groups.count == 1, let group = groups.first else {
 // would sit in the grouped entry unscheduled.
 let groupSize = assets.filter { ($0["subcategories"] as? [String] ?? []).contains(group) }.count
 guard groupSize == indexByFrame.count else {
-    fail("live mode needs a pack to use every clip of its System Settings group; \"\(pack)\" uses \(indexByFrame.count) of \(groupSize)")
+    fail(
+        "live mode needs a pack to use every clip of its System Settings group; \"\(pack)\" uses \(indexByFrame.count) of \(groupSize)"
+    )
 }
 
 // --- Solar anchors, built like aerial-build-dynamic builds them: the
 // aerial scheduler scores anchors the way the still-image one does
 // (docs/solar-selection.md), so each switch gets an anchor 0.5° either
 // side of it, rising ones at azimuth 90° and setting ones at 270°.
-struct Anchor { let altitude: Double; let azimuth: Double; let frame: String }
+struct Anchor {
+    let altitude: Double
+    let azimuth: Double
+    let frame: String
+}
 func anchors(_ schedule: Schedule, azimuth: Double, ascending: Bool) -> [Anchor] {
     if schedule.thresholds.isEmpty { return [Anchor(altitude: 0, azimuth: azimuth, frame: schedule.frames[0])] }
     let step = ascending ? 0.5 : -0.5
     return schedule.thresholds.enumerated().flatMap { k, altitude in
-        [Anchor(altitude: altitude - step, azimuth: azimuth, frame: schedule.frames[k]),
-         Anchor(altitude: altitude + step, azimuth: azimuth, frame: schedule.frames[k + 1])]
+        [
+            Anchor(altitude: altitude - step, azimuth: azimuth, frame: schedule.frames[k]),
+            Anchor(altitude: altitude + step, azimuth: azimuth, frame: schedule.frames[k + 1]),
+        ]
     }
 }
 let solar = anchors(rising, azimuth: 90, ascending: true) + anchors(setting, azimuth: 270, ascending: false)
@@ -296,7 +332,8 @@ for (frame, index) in indexByFrame {
 var planned: [(source: String, link: String)] = []
 var used: Set<String> = []
 // Two frames may share a clip; the video then maps to either, as before.
-var frameByVideo = Dictionary(videoByFrame.map { frame, video in (video, frame) }, uniquingKeysWith: { first, _ in first })
+var frameByVideo = Dictionary(
+    videoByFrame.map { frame, video in (video, frame) }, uniquingKeysWith: { first, _ in first })
 for (n, anchor) in solar.enumerated() {
     guard let original = indexByFrame[anchor.frame], let video = videoByFrame[anchor.frame] else {
         fail("\(pack): schedule uses a frame the pack does not define: \(anchor.frame)")
@@ -345,7 +382,8 @@ do {
     try fm.createDirectory(atPath: customDir, withIntermediateDirectories: true)
     try writeState(links: previousLinks + links, videos: frameByVideo)
     for (source, link) in planned { try fm.linkItem(atPath: source, toPath: link) }
-    try JSONSerialization.data(withJSONObject: manifest).write(to: URL(fileURLWithPath: customManifest), options: .atomic)
+    try JSONSerialization.data(withJSONObject: manifest).write(
+        to: URL(fileURLWithPath: customManifest), options: .atomic)
     removeLinks(previousLinks)
     try writeState(links: links, videos: frameByVideo)
 } catch {
@@ -357,7 +395,8 @@ CFPreferencesSetAppValue(forceLocalKey as CFString, kCFBooleanTrue, domain as CF
 CFPreferencesAppSynchronize(domain as CFString)
 restartWallpaper()
 
-print("""
+print(
+    """
     Live mode is on for \(pack) (\(solar.count) anchors, \(links.count) linked copies).
 
     One step is left, in System Settings → Wallpaper: choose \(pack), which is

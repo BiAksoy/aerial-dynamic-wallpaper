@@ -27,8 +27,9 @@ let help = """
     """
 
 func usage() -> Never {
-    FileHandle.standardError.write(Data(
-        "usage: aerial-inspect <file.heic> [--timeline <lat>,<lon> [--date <YYYY-MM-DD>]] (see --help)\n".utf8))
+    FileHandle.standardError.write(
+        Data(
+            "usage: aerial-inspect <file.heic> [--timeline <lat>,<lon> [--date <YYYY-MM-DD>]] (see --help)\n".utf8))
     exit(2)
 }
 
@@ -43,7 +44,8 @@ while !args.isEmpty {
         guard !args.isEmpty else { usage() }
         let parts = args.removeFirst().split(separator: ",").map { Double($0.trimmingCharacters(in: .whitespaces)) }
         guard parts.count == 2, let latitude = parts[0], let longitude = parts[1],
-              abs(latitude) <= 90, abs(longitude) <= 180 else { usage() }
+            abs(latitude) <= 90, abs(longitude) <= 180
+        else { usage() }
         place = (latitude, longitude)
     case "--date":
         // Fixed locale and calendar, or the same string means another
@@ -56,7 +58,8 @@ while !args.isEmpty {
         day = parsed
         dateGiven = true
     case "-h", "--help":
-        print(help); exit(0)
+        print(help)
+        exit(0)
     case let other where !other.hasPrefix("-") && pathArg == nil:
         pathArg = other
     default:
@@ -87,9 +90,10 @@ for i in 0..<count {
 
 func desktopTag(_ name: String) -> [String: Any]? {
     guard let md = CGImageSourceCopyMetadataAtIndex(src, 0, nil),
-          let tag = CGImageMetadataCopyTagWithPath(md, nil, "apple_desktop:\(name)" as CFString),
-          let value = CGImageMetadataTagCopyValue(tag) as? String,
-          let plistData = Data(base64Encoded: value) else { return nil }
+        let tag = CGImageMetadataCopyTagWithPath(md, nil, "apple_desktop:\(name)" as CFString),
+        let value = CGImageMetadataTagCopyValue(tag) as? String,
+        let plistData = Data(base64Encoded: value)
+    else { return nil }
     return try? PropertyListSerialization.propertyList(from: plistData, format: nil) as? [String: Any]
 }
 guard let plist = desktopTag("solar") ?? desktopTag("h24") else {
@@ -105,12 +109,17 @@ if let ap = plist["ap"] as? [String: Int] {
     print("appear: (no ap block)")
 }
 
-struct Anchor { let altitude: Double; let azimuth: Double; let frame: Int }
+struct Anchor {
+    let altitude: Double
+    let azimuth: Double
+    let frame: Int
+}
 let solarEntries = plist["si"] as? [[String: Any]]
 let anchors = (solarEntries ?? []).map { entry in
-    Anchor(altitude: (entry["a"] as? NSNumber)?.doubleValue ?? .nan,
-           azimuth: (entry["z"] as? NSNumber)?.doubleValue ?? .nan,
-           frame: (entry["i"] as? NSNumber)?.intValue ?? -1)
+    Anchor(
+        altitude: (entry["a"] as? NSNumber)?.doubleValue ?? .nan,
+        azimuth: (entry["z"] as? NSNumber)?.doubleValue ?? .nan,
+        frame: (entry["i"] as? NSNumber)?.intValue ?? -1)
 }
 if solarEntries != nil {
     print("solar:  \(anchors.count) anchors  (alt°, az°  →  frame)")
@@ -119,7 +128,9 @@ if solarEntries != nil {
     }
 } else if let ti = plist["ti"] as? [[String: Any]] {
     print("clock:  \(ti.count) entries  (local time  →  frame)")
-    for entry in ti.sorted(by: { (($0["t"] as? NSNumber)?.doubleValue ?? 0) < (($1["t"] as? NSNumber)?.doubleValue ?? 0) }) {
+    for entry in ti.sorted(by: {
+        (($0["t"] as? NSNumber)?.doubleValue ?? 0) < (($1["t"] as? NSNumber)?.doubleValue ?? 0)
+    }) {
         let minutes = Int((((entry["t"] as? NSNumber)?.doubleValue ?? 0) * 1440).rounded())
         let i = (entry["i"] as? NSNumber)?.intValue ?? -1
         print(String(format: "        %02d:%02d  →  %d", minutes / 60, minutes % 60, i))
@@ -139,7 +150,7 @@ guard !anchors.isEmpty else {
 // so times near the horizon can be a few minutes off.
 let rad = Double.pi / 180
 func sunPosition(at date: Date) -> (altitude: Double, azimuth: Double) {
-    let n = date.timeIntervalSince1970 / 86400 - 10957.5   // days since J2000.0
+    let n = date.timeIntervalSince1970 / 86400 - 10957.5  // days since J2000.0
     let meanLongitude = 280.460 + 0.9856474 * n
     let anomaly = (357.528 + 0.9856003 * n) * rad
     let lambda = (meanLongitude + 1.915 * sin(anomaly) + 0.020 * sin(2 * anomaly)) * rad
@@ -158,7 +169,8 @@ func sunPosition(at date: Date) -> (altitude: Double, azimuth: Double) {
 func frame(altitude: Double, azimuth: Double) -> Int {
     func score(_ anchor: Anchor) -> Double {
         if (anchor.azimuth > 180) == (azimuth > 180) { return abs(anchor.altitude - altitude) }
-        let cosine = sin(anchor.altitude * rad) * sin(altitude * rad)
+        let cosine =
+            sin(anchor.altitude * rad) * sin(altitude * rad)
             + cos(anchor.altitude * rad) * cos(altitude * rad) * cos((anchor.azimuth - azimuth) * rad)
         return acos(max(-1, min(1, cosine))) / rad
     }
@@ -174,8 +186,10 @@ let dayLabel = DateFormatter()
 dayLabel.locale = Locale(identifier: "en_US_POSIX")
 dayLabel.calendar = calendar
 dayLabel.dateFormat = "yyyy-MM-dd"
-print(String(format: "timeline: %@ at %.2f, %.2f  (times in %@)",
-             dayLabel.string(from: midnight), place.latitude, place.longitude, TimeZone.current.identifier))
+print(
+    String(
+        format: "timeline: %@ at %.2f, %.2f  (times in %@)",
+        dayLabel.string(from: midnight), place.latitude, place.longitude, TimeZone.current.identifier))
 var shown: Int? = nil
 for minute in 0..<1440 {
     let moment = midnight.addingTimeInterval(Double(minute) * 60)
