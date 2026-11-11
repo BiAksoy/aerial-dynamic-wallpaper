@@ -188,9 +188,20 @@ if mode == "time" {
 let order = ([scene.light] + scheduled + [scene.dark]).reduce(into: [String]()) { order, frame in
     if !order.contains(frame) { order.append(frame) }
 }
-let unknown = order.filter { scene.frames[$0] == nil }
+// Each frame's source image, resolved once: a frame the pack does not
+// define is an error here, and everything after works from `files`.
+let sources = order.map { frame in (frame: frame, path: scene.frames[frame]) }
+let unknown = sources.filter { $0.path == nil }.map(\.frame)
 if !unknown.isEmpty {
     fail("\(scene.name): schedule uses frames the pack does not define: \(unknown.joined(separator: ", "))")
+}
+let files = sources.compactMap { source in source.path.map { (frame: source.frame, path: $0) } }
+
+/// The frame's image index in the HEIC. Every frame a schedule or the
+/// appearance names is in `order`, which is built from them.
+func imageIndex(_ frame: String) -> Int {
+    guard let index = order.firstIndex(of: frame) else { fail("\(frame) is not one of the frames being built") }
+    return index
 }
 let unused = scene.frames.keys.filter { !scheduled.contains($0) }.sorted()
 if !unused.isEmpty {
@@ -211,7 +222,7 @@ if mode == "solar", scene.rising.frames.last != scene.setting.frames.first || sc
 // switch put it at exactly the scheduled altitude at any latitude.
 func anchors(_ schedule: Schedule, azimuth: Double, ascending: Bool) -> [[String: Any]] {
     func anchor(_ altitude: Double, _ frame: String) -> [String: Any] {
-        ["a": altitude, "z": azimuth, "i": order.firstIndex(of: frame)!]
+        ["a": altitude, "z": azimuth, "i": imageIndex(frame)]
     }
     if schedule.thresholds.isEmpty { return [anchor(0, schedule.frames[0])] }
     let step = ascending ? anchorOffset : -anchorOffset
@@ -219,8 +230,9 @@ func anchors(_ schedule: Schedule, azimuth: Double, ascending: Bool) -> [[String
         [anchor(altitude - step, schedule.frames[k]), anchor(altitude + step, schedule.frames[k + 1])]
     }
 }
-let solar = anchors(scene.rising, azimuth: 90, ascending: true)
-    + anchors(scene.setting, azimuth: 270, ascending: false)
+let solar = mode == "solar"
+    ? anchors(scene.rising, azimuth: 90, ascending: true) + anchors(scene.setting, azimuth: 270, ascending: false)
+    : []
 
 // --- Clock entries: (fraction of the day, image index). macOS shows the
 // latest entry at or before the current time and does not look back past
@@ -228,19 +240,18 @@ let solar = anchors(scene.rising, azimuth: 90, ascending: true)
 // fork), so the frame shown across midnight needs its own entry at 00:00.
 var h24: [[String: Any]] = []
 if mode == "time", let clock = scene.clock {
-    h24.append(["t": 0.0, "i": order.firstIndex(of: clock.frames[0])!])
+    h24.append(["t": 0.0, "i": imageIndex(clock.frames[0])])
     for (k, minutes) in clock.thresholds.enumerated() {
-        h24.append(["t": minutes / 1440, "i": order.firstIndex(of: clock.frames[k + 1])!])
+        h24.append(["t": minutes / 1440, "i": imageIndex(clock.frames[k + 1])])
     }
 }
 
 // --- Load the source images, error out cleanly if any are missing.
 var images: [CGImage] = []
-var missingFrames: [String] = []
-for frame in order {
-    let path = scene.frames[frame]!
+var missingFiles: [(frame: String, path: String)] = []
+for (frame, path) in files {
     guard FileManager.default.fileExists(atPath: path) else {
-        missingFrames.append(frame); continue
+        missingFiles.append((frame, path)); continue
     }
     guard let isrc = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
           let img = CGImageSourceCreateImageAtIndex(isrc, 0, nil) else {
@@ -248,12 +259,12 @@ for frame in order {
     }
     images.append(img)
 }
-if !missingFrames.isEmpty {
+if !missingFiles.isEmpty {
     if !customImages.isEmpty {
-        fail("missing image(s): \(missingFrames.map { scene.frames[$0]! }.joined(separator: ", "))")
+        fail("missing image(s): \(missingFiles.map(\.path).joined(separator: ", "))")
     }
     fail("""
-        missing source frames for: \(missingFrames.joined(separator: ", "))
+        missing source frames for: \(missingFiles.map(\.frame).joined(separator: ", "))
         Extract them first:  aerial-extract-frames --pack "\(scene.name)"
         """)
 }
@@ -261,8 +272,8 @@ if !missingFrames.isEmpty {
 // --- Light/Dark appearance fallback. If a user forces Light or Dark mode
 // (overriding Auto), macOS uses these indices instead of the schedule.
 let appearance: [String: Int] = [
-    "l": order.firstIndex(of: scene.light)!,
-    "d": order.firstIndex(of: scene.dark)!,
+    "l": imageIndex(scene.light),
+    "d": imageIndex(scene.dark),
 ]
 
 // --- Encode the metadata as a base64 binary plist (Apple's format).

@@ -277,8 +277,15 @@ func anchors(_ schedule: Schedule, azimuth: Double, ascending: Bool) -> [Anchor]
     }
 }
 let solar = anchors(rising, azimuth: 90, ascending: true) + anchors(setting, azimuth: 270, ascending: false)
-if let unknown = solar.first(where: { indexByFrame[$0.frame] == nil }) {
-    fail("\(pack): schedule uses a frame the pack does not define: \(unknown.frame)")
+
+// Each frame's video id. The manifest is Apple's data, so an entry without
+// one is reported, not assumed away.
+var videoByFrame: [String: String] = [:]
+for (frame, index) in indexByFrame {
+    guard let id = assets[index]["id"] as? String else {
+        fail("the manifest entry for \(frame) has no id: Apple may have changed the format")
+    }
+    videoByFrame[frame] = id
 }
 
 // --- A manifest entry holds one anchor, and most frames need several
@@ -288,10 +295,12 @@ if let unknown = solar.first(where: { indexByFrame[$0.frame] == nil }) {
 // disk space and nothing is downloaded twice.
 var planned: [(source: String, link: String)] = []
 var used: Set<String> = []
-var frameByVideo: [String: String] = [:]
-for (frame, index) in indexByFrame { frameByVideo[assets[index]["id"] as! String] = frame }
+// Two frames may share a clip; the video then maps to either, as before.
+var frameByVideo = Dictionary(videoByFrame.map { frame, video in (video, frame) }, uniquingKeysWith: { first, _ in first })
 for (n, anchor) in solar.enumerated() {
-    let original = indexByFrame[anchor.frame]!
+    guard let original = indexByFrame[anchor.frame], let video = videoByFrame[anchor.frame] else {
+        fail("\(pack): schedule uses a frame the pack does not define: \(anchor.frame)")
+    }
     let variant: [String: Any] = ["solar": ["altitude": anchor.altitude, "azimuth": anchor.azimuth]]
     if used.insert(anchor.frame).inserted {
         assets[original]["variant"] = variant
@@ -303,7 +312,7 @@ for (n, anchor) in solar.enumerated() {
     copy["shotID"] = "\(copy["shotID"] as? String ?? "CLIP")_ANCHOR\(n)"
     copy["variant"] = variant
     assets.append(copy)
-    planned.append(("\(aerials)/videos/\(assets[original]["id"] as! String).mov", "\(aerials)/videos/\(id).mov"))
+    planned.append(("\(aerials)/videos/\(video).mov", "\(aerials)/videos/\(id).mov"))
     frameByVideo[id] = anchor.frame
 }
 let links = planned.map(\.link)

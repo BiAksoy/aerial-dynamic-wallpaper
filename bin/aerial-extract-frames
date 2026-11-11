@@ -106,7 +106,9 @@ if printDefaultPack {
     print(scene.name); exit(0)
 }
 
-let missing = scene.clips.values.filter { clipByShotID[$0] == nil }.sorted()
+// The pack's clips, resolved once; any the manifest lacks are reported together.
+let clips = scene.clips.compactMapValues { clipByShotID[$0] }
+let missing = scene.clips.filter { clips[$0.key] == nil }.values.sorted()
 if !missing.isEmpty {
     fail("pack \"\(scene.name)\" is not in this Mac's aerial manifest (missing: \(missing.joined(separator: ", ")))")
 }
@@ -117,8 +119,7 @@ let posterAt = CMTime(seconds: 5.0, preferredTimescale: 600)
 let filePrefix = scene.name.lowercased().filter { !$0.isWhitespace }
 
 var failed: [String] = []
-for (frame, shotID) in scene.clips.sorted(by: { $0.key < $1.key }) {
-    let clip = clipByShotID[shotID]!
+for (frame, clip) in clips.sorted(by: { $0.key < $1.key }) {
     let outPath = "\(outDir)/\(filePrefix)-\(frame).png"
 
     let local = URL(fileURLWithPath: "\(aerialsDir)/\(clip.uuid).mov")
