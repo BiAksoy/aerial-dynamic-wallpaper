@@ -2,7 +2,7 @@
 # Re-extracts the pack's poster frames, rebuilds the
 # solar-dynamic HEIC, and sets it as the desktop wallpaper. After this
 # runs once, macOS rotates the wallpaper natively based on the sun's
-# position at your current location — no daemon, no cron.
+# position at your current location, with no daemon and no cron job.
 
 set -euo pipefail
 

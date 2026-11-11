@@ -93,7 +93,7 @@ func desktopTag(_ name: String) -> [String: Any]? {
     return try? PropertyListSerialization.propertyList(from: plistData, format: nil) as? [String: Any]
 }
 guard let plist = desktopTag("solar") ?? desktopTag("h24") else {
-    print("no apple_desktop:solar or apple_desktop:h24 metadata — this is not a dynamic wallpaper")
+    print("no apple_desktop:solar or apple_desktop:h24 metadata: this is not a dynamic wallpaper")
     exit(1)
 }
 

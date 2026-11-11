@@ -37,7 +37,7 @@ guard let manifestData = FileManager.default.contents(atPath: manifestPath) else
 guard let root = try? JSONSerialization.jsonObject(with: manifestData) as? [String: Any],
       let assets = root["assets"] as? [[String: Any]],
       let categories = root["categories"] as? [[String: Any]] else {
-    fail("manifest shape unexpected — Apple may have changed the format")
+    fail("manifest shape unexpected: Apple may have changed the format")
 }
 
 func isDownloaded(_ asset: [String: Any]) -> Bool {
