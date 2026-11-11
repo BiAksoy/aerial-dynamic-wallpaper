@@ -1,0 +1,31 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    # The tools are Swift scripts that use AppKit, AVFoundation and ImageIO,
+    # so they need a macOS runner. tests/run needs no aerial videos and writes
+    # only to a temp directory.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift --version
+      - run: tests/run
+      # `swift` still runs scripts in the Swift 5 language mode; checking them
+      # in Swift 6 mode keeps them ready for when that default changes.
+      - name: Typecheck in the Swift 6 language mode
+        run: |
+          for script in bin/aerial-*; do
+            head -1 "$script" | grep -q swift || continue
+            tail -n +2 "$script" > "$RUNNER_TEMP/$(basename "$script").swift"
+            swiftc -typecheck -swift-version 6 -warnings-as-errors "$RUNNER_TEMP/$(basename "$script").swift"
+          done
+      - name: Check formatting
+        run: tests/format --check
