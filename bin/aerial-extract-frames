@@ -138,21 +138,15 @@ for (frame, shotID) in scene.clips.sorted(by: { $0.key < $1.key }) {
     gen.requestedTimeToleranceBefore = .zero
     gen.requestedTimeToleranceAfter = .zero
 
-    let sem = DispatchSemaphore(value: 0)
-    var result: Result<CGImage, Error> = .failure(NSError(domain: "aerial", code: -1))
-    gen.generateCGImagesAsynchronously(forTimes: [NSValue(time: posterAt)]) { _, image, _, _, error in
-        if let image { result = .success(image) }
-        else { result = .failure(error ?? NSError(domain: "aerial", code: -1)) }
-        sem.signal()
-    }
-    guard sem.wait(timeout: .now() + 120) == .success else {
+    // A remote clip can stall; give up on it after two minutes.
+    let watchdog = Task { [gen] in
+        try await Task.sleep(for: .seconds(120))
         gen.cancelAllCGImageGeneration()
-        FileHandle.standardError.write(Data("extract timed out for \(frame)\n".utf8))
-        failed.append(frame); continue
     }
+    defer { watchdog.cancel() }
 
     do {
-        let cgImage = try result.get()
+        let cgImage = try await gen.image(at: posterAt).image
         let rep = NSBitmapImageRep(cgImage: cgImage)
         guard let data = rep.representation(using: .png, properties: [:]) else {
             FileHandle.standardError.write(Data("encode failed for \(frame)\n".utf8))

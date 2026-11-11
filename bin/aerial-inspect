@@ -106,15 +106,16 @@ if let ap = plist["ap"] as? [String: Int] {
 }
 
 struct Anchor { let altitude: Double; let azimuth: Double; let frame: Int }
-var anchors: [Anchor] = []
-if let si = plist["si"] as? [[String: Any]] {
-    print("solar:  \(si.count) anchors  (alt°, az°  →  frame)")
-    for entry in si {
-        let a = (entry["a"] as? NSNumber)?.doubleValue ?? .nan
-        let z = (entry["z"] as? NSNumber)?.doubleValue ?? .nan
-        let i = (entry["i"] as? NSNumber)?.intValue ?? -1
-        print(String(format: "        a=%6.1f  z=%6.1f  →  %d", a, z, i))
-        anchors.append(Anchor(altitude: a, azimuth: z, frame: i))
+let solarEntries = plist["si"] as? [[String: Any]]
+let anchors = (solarEntries ?? []).map { entry in
+    Anchor(altitude: (entry["a"] as? NSNumber)?.doubleValue ?? .nan,
+           azimuth: (entry["z"] as? NSNumber)?.doubleValue ?? .nan,
+           frame: (entry["i"] as? NSNumber)?.intValue ?? -1)
+}
+if solarEntries != nil {
+    print("solar:  \(anchors.count) anchors  (alt°, az°  →  frame)")
+    for anchor in anchors {
+        print(String(format: "        a=%6.1f  z=%6.1f  →  %d", anchor.altitude, anchor.azimuth, anchor.frame))
     }
 } else if let ti = plist["ti"] as? [[String: Any]] {
     print("clock:  \(ti.count) entries  (local time  →  frame)")

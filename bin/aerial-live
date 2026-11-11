@@ -63,12 +63,12 @@ let customDir = "\(aerials)/custom"
 let customManifest = "\(customDir)/entries.json"
 // What enable wrote, so disable removes exactly that.
 let statePath = "\(customDir)/aerial-live.json"
-let domain = "com.apple.wallpaper.aerial" as CFString
-let overrideKey = "AerialManifestLocalPathOverride" as CFString
-let forceLocalKey = "AerialManifestForceLocal" as CFString
+let domain = "com.apple.wallpaper.aerial"
+let overrideKey = "AerialManifestLocalPathOverride"
+let forceLocalKey = "AerialManifestForceLocal"
 
 func readState() -> [String: Any] {
-    guard let data = fm.contents(atPath: statePath),
+    guard let data = FileManager.default.contents(atPath: statePath),
           let state = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [:] }
     return state
 }
@@ -84,19 +84,19 @@ func restartWallpaper() {
 
 func removeLinks(_ links: [String]) {
     for path in links where path.hasPrefix("\(aerials)/videos/") {
-        try? fm.removeItem(atPath: path)
+        try? FileManager.default.removeItem(atPath: path)
     }
 }
 
 func overridePath() -> String? {
-    CFPreferencesCopyAppValue(overrideKey, domain) as? String
+    CFPreferencesCopyAppValue(overrideKey as CFString, domain as CFString) as? String
 }
 
 // An override or a custom manifest that has no state file next to it was
 // set up by hand (the same paths are used in guides for this), and is not
 // ours to replace or remove.
 func refuseForeignSetup() {
-    let ours = fm.fileExists(atPath: statePath)
+    let ours = FileManager.default.fileExists(atPath: statePath)
     if let path = overridePath(), path != customManifest || !ours {
         fail("""
             an aerial manifest override that aerial-live did not write is active:
@@ -106,7 +106,7 @@ func refuseForeignSetup() {
               defaults delete com.apple.wallpaper.aerial AerialManifestForceLocal
             """)
     }
-    if !ours, fm.fileExists(atPath: customManifest) {
+    if !ours, FileManager.default.fileExists(atPath: customManifest) {
         fail("\(customManifest) exists and was not written by aerial-live. Move it away first.")
     }
 }
@@ -116,9 +116,9 @@ case "disable":
     refuseForeignSetup()
     guard fm.fileExists(atPath: statePath) else { print("live mode is not on"); exit(0) }
     removeLinks(readState()["links"] as? [String] ?? [])
-    CFPreferencesSetAppValue(overrideKey, nil, domain)
-    CFPreferencesSetAppValue(forceLocalKey, nil, domain)
-    CFPreferencesAppSynchronize(domain)
+    CFPreferencesSetAppValue(overrideKey as CFString, nil, domain as CFString)
+    CFPreferencesSetAppValue(forceLocalKey as CFString, nil, domain as CFString)
+    CFPreferencesAppSynchronize(domain as CFString)
     try? fm.removeItem(atPath: customManifest)
     try? fm.removeItem(atPath: statePath)
     rmdir(customDir)   // leaves the directory alone if anything else is in it
@@ -322,11 +322,11 @@ manifest["categories"] = categories
 // the previous run's links until the new manifest has replaced the one
 // that refers to them. If a step fails, disable can still undo all of it.
 let previousLinks = readState()["links"] as? [String] ?? []
-func writeState(links: [String]) throws {
+func writeState(links: [String], videos: [String: String]) throws {
     let state: [String: Any] = [
         "pack": pack,
         "links": links,
-        "videos": frameByVideo,
+        "videos": videos,
         "anchors": solar.map { ["altitude": $0.altitude, "azimuth": $0.azimuth, "frame": $0.frame] },
     ]
     try JSONSerialization.data(withJSONObject: state, options: [.prettyPrinted])
@@ -334,18 +334,18 @@ func writeState(links: [String]) throws {
 }
 do {
     try fm.createDirectory(atPath: customDir, withIntermediateDirectories: true)
-    try writeState(links: previousLinks + links)
+    try writeState(links: previousLinks + links, videos: frameByVideo)
     for (source, link) in planned { try fm.linkItem(atPath: source, toPath: link) }
     try JSONSerialization.data(withJSONObject: manifest).write(to: URL(fileURLWithPath: customManifest), options: .atomic)
     removeLinks(previousLinks)
-    try writeState(links: links)
+    try writeState(links: links, videos: frameByVideo)
 } catch {
     fail("enable did not finish: \(error.localizedDescription)\nRun aerial-live disable to remove what was written.")
 }
 
-CFPreferencesSetAppValue(overrideKey, customManifest as CFString, domain)
-CFPreferencesSetAppValue(forceLocalKey, kCFBooleanTrue, domain)
-CFPreferencesAppSynchronize(domain)
+CFPreferencesSetAppValue(overrideKey as CFString, customManifest as CFString, domain as CFString)
+CFPreferencesSetAppValue(forceLocalKey as CFString, kCFBooleanTrue, domain as CFString)
+CFPreferencesAppSynchronize(domain as CFString)
 restartWallpaper()
 
 print("""

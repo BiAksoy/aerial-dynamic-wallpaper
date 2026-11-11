@@ -185,9 +185,8 @@ if mode == "time" {
 } else {
     scheduled = scene.rising.frames + scene.setting.frames
 }
-var order: [String] = []
-for frame in [scene.light] + scheduled + [scene.dark] where !order.contains(frame) {
-    order.append(frame)
+let order = ([scene.light] + scheduled + [scene.dark]).reduce(into: [String]()) { order, frame in
+    if !order.contains(frame) { order.append(frame) }
 }
 let unknown = order.filter { scene.frames[$0] == nil }
 if !unknown.isEmpty {
